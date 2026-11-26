@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.joblib
+ml/data/raw/*.csv
+ml/data/processed/*.parquet
+ml/artifacts/*
+!ml/artifacts/.gitkeep
+ml/data/processed/.gitkeep
+node_modules/
+dist/
+.DS_Store
+*.sqlite
+backend/xsentinel.db

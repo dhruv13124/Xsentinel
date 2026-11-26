@@ -1,0 +1,358 @@
+### backend/config.py
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ML_ART = ROOT / "ml" / "artifacts"
+ML_PROC = ROOT / "ml" / "data" / "processed"
+
+STAGE1_THRESHOLD = 0.5
+MODEL_VERSION = "demo-artifacts"
+
+# Severity weights S by attack class (0-1)
+SEVERITY_WEIGHTS: dict[str, float] = {
+    "BENIGN": 0.0,
+    "DoS": 0.85,
+    "DoS Hulk": 0.85,
+    "DDoS": 0.9,
+    "Port Scan": 0.4,
+    "PortScan": 0.4,
+    "Web Attack": 0.7,
+    "Web Attack – Brute Force": 0.7,
+    "FTP/SSH Brute Force": 0.65,
+    "FTP-Patator": 0.65,
+    "SSH-Patator": 0.65,
+    "Botnet": 0.85,
+    "Bot": 0.85,
+    "Infiltration": 0.95,
+    "Heartbleed": 0.95,
+}
+
+DEFAULT_SEVERITY = 0.6
+
+RISK_S_WEIGHT = 0.6
+RISK_C_WEIGHT = 0.4
+
+# Risk level cutoffs on R (0-100): <40 Low, 40-64 Medium, 65-84 High, >=85 Critical
+RISK_LEVEL_MEDIUM = 40
+RISK_LEVEL_HIGH = 65
+RISK_LEVEL_CRITICAL = 85
+
+DATABASE_PATH = Path(__file__).resolve().parent / "xsentinel.db"
+STREAM_INTERVAL_MS = 800
+### backend/services/risk.py
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+ML_DIR = ROOT / "ml"
+
+if str(ML_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_DIR))
+
+from risk import calculate_risk
+
+
+def compute_risk(
+    predicted_label: str,
+    p_malicious: float | None,
+    p_class: float | None,
+) -> dict[str, Any]:
+    """
+    Uses the validated XSentinel risk policy from ml/risk.py.
+
+    Malicious:
+        30% Stage-1 confidence
+        30% Stage-2 confidence
+        40% attack severity
+
+    Benign:
+        risk = 0
+        level = LOW
+    """
+
+    stage1_conf = float(p_malicious or 0.0)
+    stage2_conf = float(p_class or 0.0)
+
+    return calculate_risk(
+        predicted_label,
+        stage1_conf,
+        stage2_conf,
+    )### ml/risk.py
+"""XSentinel Policy-Based Risk Scoring Engine.
+
+Converts model predictions and confidence signals into an
+interpretable cybersecurity risk score from 0 to 100.
+
+IMPORTANT:
+- This score is NOT learned by the ML model.
+- Attack severity values are explicit XSentinel policy values.
+- Model confidence and severity are kept conceptually separate.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent
+ART_DIR = ROOT / "artifacts"
+
+
+# ------------------------------------------------------------
+# XSentinel attack severity policy
+# ------------------------------------------------------------
+
+ATTACK_SEVERITY = {
+    "Benign": 0,
+    "Port Scan": 35,
+    "Brute Force": 50,
+    "Web Attack": 65,
+    "Botnet": 70,
+    "DoS": 75,
+    "DDoS": 80,
+    "Infiltration": 90,
+    "Heartbleed": 95,
+}
+
+
+# ------------------------------------------------------------
+# Risk level
+# ------------------------------------------------------------
+
+def get_risk_level(score: float) -> str:
+
+    if score < 20:
+        return "LOW"
+
+    if score < 40:
+        return "MODERATE"
+
+    if score < 60:
+        return "HIGH"
+
+    if score < 80:
+        return "VERY HIGH"
+
+    return "CRITICAL"
+
+
+# ------------------------------------------------------------
+
+    if not 0 <= stage1_confidence <= 1:
+
+        raise ValueError(
+            "stage1_confidence must "
+            "be between 0 and 1."
+        )
+
+    # --------------------------------------------------------
+    # Benign traffic
+    # --------------------------------------------------------
+
+    if predicted_class == "Benign":
+
+        risk_score = 0.0
+
+        risk_level = get_risk_level(
+            risk_score
+        )
+
+        return {
+
+            "predicted_class":
+                predicted_class,
+
+            "stage1_confidence":
+                float(stage1_confidence),
+
+            "stage2_confidence":
+                None,
+
+            "attack_severity":
+                0,
+
+            "risk_score":
+                risk_score,
+
+            "risk_level":
+                risk_level,
+
+            "recommended_action":
+                get_recommended_action(
+                    risk_level
+                ),
+        }
+
+    # --------------------------------------------------------
+    # Malicious traffic requires Stage-2 confidence
+    # --------------------------------------------------------
+
+    if stage2_confidence is None:
+
+        raise ValueError(
+            "stage2_confidence is required "
+            "for malicious predictions."
+        )
+
+    if not 0 <= stage2_confidence <= 1:
+
+        raise ValueError(
+            "stage2_confidence must "
+            "be between 0 and 1."
+        )
+
+    severity = ATTACK_SEVERITY[
+        predicted_class
+    ]
+
+    # --------------------------------------------------------
+    # Policy formula
+    #
+    # 30% Stage-1 detection confidence
+    # 30% Stage-2 classification confidence
+    # 40% attack severity
+    #
+    # All components normalized to 0-100.
+    # --------------------------------------------------------
+
+    detection_component = (
+        stage1_confidence * 100
+    )
+
+    classification_component = (
+        stage2_confidence * 100
+    )
+
+    severity_component = float(
+        severity
+    )
+
+    risk_score = (
+        0.30 * detection_component
+        + 0.30 * classification_component
+        + 0.40 * severity_component
+    )
+
+    risk_score = round(
+        min(
+            max(risk_score, 0.0),
+            100.0,
+        ),
+        2,
+    )
+
+    risk_level = get_risk_level(
+        risk_score
+    )
+
+    return {
+
+        "predicted_class":
+### backend/db.py flows table
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS flows (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                flow_uid TEXT UNIQUE,
+                flow_id_orig TEXT,
+                timestamp TEXT,
+                src_ip TEXT,
+                dst_ip TEXT,
+                src_port INTEGER,
+                dst_port INTEGER,
+                true_label TEXT,
+                p_malicious REAL,
+                stage1_threshold REAL,
+                predicted_class TEXT,
+                p_class REAL,
+                correct INTEGER,
+                confidence REAL,
+                risk_score REAL,
+                risk_level TEXT,
+                action_taken TEXT,
+                model_version TEXT,
+                config_hash TEXT,
+                created_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS incidents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                flow_uid TEXT,
+                attack_type TEXT,
+                severity REAL,
+                risk_score REAL,
+                status TEXT DEFAULT 'open',
+                details TEXT,
+                created_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS blocked_ips (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ip TEXT UNIQUE,
+                reason TEXT,
+                simulated INTEGER DEFAULT 1,
+                created_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+### ml/evaluate.py predict_pipeline
+        stage2,
+        selected,
+    )
+
+
+def predict_pipeline(
+    stage1,
+    stage2,
+    X: np.ndarray,
+    stage2_id_to_class: dict[int, str],
+):
+
+    # --------------------------------------------------------
+    # Stage 1
+    # 0 = Benign
+    # 1 = Malicious
+    # --------------------------------------------------------
+
+    stage1_pred = (
+        stage1.predict(X)
+        .astype(int)
+    )
+
+    final_labels = np.full(
+        len(stage1_pred),
+        "Benign",
+        dtype=object,
+    )
+
+    malicious_indices = np.flatnonzero(
+        stage1_pred == 1
+    )
+
+    # --------------------------------------------------------
+    # Stage 2
+    # Only flows predicted malicious by Stage 1
+    # --------------------------------------------------------
+
+    if len(malicious_indices):
+
+        stage2_pred = (
+            stage2.predict(
+                X[malicious_indices]
+            )
+            .astype(int)
+        )
+
+        attack_labels = []
+
+        for pred_id in stage2_pred:
+
+            if pred_id not in stage2_id_to_class:
+
+                raise ValueError(
+                    "Unknown Stage-2 prediction "
+                    f"ID: {pred_id}"

@@ -1,0 +1,11 @@
+pandas>=2.0
+numpy>=1.24
+pyarrow>=14.0
+scikit-learn>=1.3
+xgboost>=2.0
+joblib>=1.3
+shap>=0.44
+lime>=0.2.0.1
+tqdm>=4.66
+pytest>=8.0
+psutil>=5.9

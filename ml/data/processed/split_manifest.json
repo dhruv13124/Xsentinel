@@ -1,0 +1,71 @@
+{
+  "created_utc": "2026-10-03T07:20:13.631880+00:00",
+  "seed": 42,
+  "test_size": 0.2,
+  "val_size_of_train": 0.15,
+  "dev_subsample": false,
+  "class_mapping_sha256": "c469aca4b9746604a5dfef5b264cb0a72a9ca65c484e6de57773d743586bb68e",
+  "raw_rows": 3119345,
+  "empty_rows_dropped": 288602,
+  "nan_or_inf_rows_dropped": 2867,
+  "label_conflict_feature_groups": 268,
+  "label_conflict_rows_removed": 82453,
+  "duplicates_removed": 512322,
+  "flow_id_unique_ratio": 0.38331667692899,
+  "cross_split_identical_feature_vectors": 0,
+  "n_features": 77,
+  "metadata_columns": [
+    "Flow ID",
+    "Source IP",
+    "Source Port",
+    "Destination IP",
+    "Destination Port",
+    "Timestamp"
+  ],
+  "counts": {
+    "train": 1518508,
+    "val": 267972,
+    "test": 446621
+  },
+  "class_counts": {
+    "train": {
+      "Benign": 1289876,
+      "DoS": 131655,
+      "DDoS": 87048,
+      "Brute Force": 6222,
+      "Web Attack": 1457,
+      "Port Scan": 1258,
+      "Botnet": 960,
+      "Infiltration": 24,
+      "Heartbleed": 8
+    },
+    "val": {
+      "Benign": 227625,
+      "DoS": 23233,
+      "DDoS": 15361,
+      "Brute Force": 1098,
+      "Web Attack": 257,
+      "Port Scan": 222,
+      "Botnet": 170,
+      "Infiltration": 5,
+      "Heartbleed": 1
+    },
+    "test": {
+      "Benign": 379376,
+      "DoS": 38722,
+      "DDoS": 25602,
+      "Brute Force": 1830,
+      "Web Attack": 429,
+      "Port Scan": 370,
+      "Botnet": 283,
+      "Infiltration": 7,
+      "Heartbleed": 2
+    }
+  },
+  "flow_uid_sha256": {
+    "train": "420fb37cb2630e82b14cfcc5c19a6a87a389b3ccfe5aae7746f5899eaeb3f8b5",
+    "val": "6f559427d8f49c85c370bee85c6a751b6a88aa8a10bd70d8696922ce8f505551",
+    "test": "326700faec13c499465a855806b31ef9b8b5fc2a787827ba0f6632be53aeb370"
+  },
+  "flow_uid_lists": "see split_ids.parquet (flow_uid, split)"
+}
